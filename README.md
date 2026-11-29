@@ -1,70 +1,64 @@
-# Getting Started with Create React App
+# STAYSCAPE
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Multi-vendor hotel discovery, booking and property-management marketplace for India: travellers
+search, compare and book verified stays; partners run their properties, rates, inventory and
+reservations; administrators verify partners, moderate listings, and run payments, refunds,
+commissions and settlements.
 
-## Available Scripts
+**Status: Phase 5 complete — READY FOR STAGING** (see [the release report](docs/release-report.md)).
+A controlled production pilot needs the external items in
+[known limitations](docs/known-limitations.md): Razorpay KYC and keys, hosting, and legal and tax review.
 
-In the project directory, you can run:
+| Workspace                 | Stack                                                                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/web`                | React 19, Vite 7, TypeScript, React Router 7, TanStack Query 5, Redux Toolkit 2, React Hook Form + Zod 4, Tailwind CSS 4, MapLibre 6 |
+| `apps/api`                | Node.js 22, Express 5, TypeScript, MongoDB 8 (Mongoose 8, transactions), Redis 7 + BullMQ 5, Argon2id, JWT, prom-client              |
+| `packages/shared`         | Types, enums, Zod schemas, permission matrix, pricing helpers and API contracts used by both apps                                    |
+| `packages/config`         | Shared TypeScript, ESLint and Prettier configuration                                                                                 |
+| `infrastructure`          | Dockerfiles, nginx (SSI SEO, security headers), MongoDB replica-set init, backups, Prometheus alerts                                 |
+| `tests/e2e`, `tests/load` | Playwright (functional, responsive, accessibility, Web Vitals) and k6 load scenarios                                                 |
 
-### `npm start`
+## Quick start
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+Requirements: Node.js 22 (`.nvmrc`), npm ≥ 10, Docker with Compose v2.20+.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+```bash
+npm install
+cp .env.example .env
+npm run services:up                                   # MongoDB replica set, Redis, Mailpit
+npm run build:shared
+SEED_USER_PASSWORD='Choose-A-Str0ng-One' npm run seed  # fictional listings (development only)
+ADMIN_BOOTSTRAP_EMAIL=admin@stayscape.local ADMIN_BOOTSTRAP_PASSWORD='Choose-A-Str0ng-One' npm run bootstrap:admin
+npm run dev                                           # API :4000, web :5173
+```
 
-### `npm test`
+Web <http://localhost:5173> · API docs <http://localhost:4000/api/v1/docs> · Mailpit <http://localhost:8025>.
+Production-mode staging stack and troubleshooting: [docs/setup.md](docs/setup.md).
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Commands
 
-### `npm run build`
+| Command                                                              | Purpose                                                                         |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `npm run dev`                                                        | Shared package watch + API (tsx watch) + web (Vite)                             |
+| `npm run build`                                                      | Production builds of shared, API (tsup) and web (Vite)                          |
+| `npm run lint` / `npm run format:check` / `npm run typecheck`        | ESLint (incl. jsx-a11y), Prettier, `tsc` in every workspace                     |
+| `npm run test`                                                       | Vitest: shared unit, API integration (MongoDB replica set), web component tests |
+| `npm run test:e2e`                                                   | Playwright against real API, MongoDB, Redis and Mailpit                         |
+| `npm run i18n:check` / `npm run docs:env`                            | Hindi coverage check; regenerate docs/environment.md                            |
+| `npm run services:up` / `services:down`, `docker:up` / `docker:down` | Local dependencies; full containerised stack                                    |
+| `npm run seed`, `npm run bootstrap:admin`                            | Development-only fictional data and super administrator                         |
+| `npm run db:migrate`, `npm run db:indexes`                           | Release steps: versioned migrations, index synchronisation                      |
+| `npm run check:env`                                                  | Check `.env` and local service reachability                                     |
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## Documentation
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+| Topic             | Documents                                                                                                                                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Getting started   | [Setup](docs/setup.md) · [Development](docs/development.md) · [Environment variables](docs/environment.md) · [Testing](docs/testing.md)                                                                                                     |
+| Design            | [Architecture](docs/architecture.md) · [Database](docs/database.md) · [API](docs/api.md)                                                                                                                                                    |
+| Security          | [Authentication](docs/authentication.md) · [Permissions](docs/permissions.md) ([roles](docs/rbac.md)) · [Security](docs/security.md) · [India compliance checklist](docs/compliance-india.md)                                               |
+| Domain            | [Marketplace](docs/marketplace.md) · [Inventory](docs/inventory.md) · [Pricing](docs/pricing.md) · [Bookings](docs/bookings.md) · [Payments](docs/payments.md) · [Refunds](docs/refunds.md) · [Reservations (detail)](docs/reservations.md) |
+| Operations        | [Partner operations](docs/partner-operations.md) · [Administration](docs/admin-operations.md) · [Analytics](docs/analytics.md) · [TrustScore](docs/trustscore.md) · [AI assistant](docs/ai.md)                                              |
+| Production        | [Deployment](docs/deployment.md) · [Monitoring](docs/monitoring.md) · [Backup & recovery](docs/backup-recovery.md) · [Known limitations](docs/known-limitations.md)                                                                         |
+| Learn the project | [Explanatory guide for developers and interviews (start here)](docs/about/README.md)                                                                                                                                                        |
+| Status            | [Requirements traceability](docs/traceability.md) · [Release report](docs/release-report.md) · [Implementation progress](docs/implementation-progress.md)                                                                                   |

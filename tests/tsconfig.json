@@ -1,0 +1,9 @@
+{
+  "extends": "../packages/config/tsconfig/node.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "moduleResolution": "Bundler"
+  },
+  "include": ["e2e", "../playwright.config.ts"]
+}
