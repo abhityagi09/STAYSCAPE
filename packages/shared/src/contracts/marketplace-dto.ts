@@ -251,7 +251,13 @@ export interface AccessibilityFeatureDto {
 }
 
 export interface TrustScoreComponentDto {
-  key: 'guest_reviews' | 'reliability' | 'verification' | 'responsiveness' | 'complaints' | 'completeness';
+  key:
+    | 'guest_reviews'
+    | 'reliability'
+    | 'verification'
+    | 'responsiveness'
+    | 'complaints'
+    | 'completeness';
   label: string;
   /** 0-100 for this component. */
   score: number;
@@ -450,7 +456,15 @@ export interface PricingRuleDto {
   adjustmentValue: number;
   priority: number;
   stackingPolicy: StackingPolicy;
-  conditions: { minNights?: number; minDaysBeforeArrival?: number; maxDaysBeforeArrival?: number };
+  conditions: {
+    minNights?: number;
+    minDaysBeforeArrival?: number;
+    maxDaysBeforeArrival?: number;
+    minOccupancyBp?: number;
+    maxOccupancyBp?: number;
+    bookFrom?: string;
+    bookTo?: string;
+  };
   active: boolean;
 }
 

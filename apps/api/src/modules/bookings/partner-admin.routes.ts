@@ -55,15 +55,50 @@ export function createPartnerBookingsRouter(container: Container): Router {
       );
     },
   );
-  router.get('/:hotelId/bookings/:reference', validate({ params: bookingParams }), async (req, res) => {
-    sendSuccess(res, await partnerReservations.detail(requireAuth(req), p(req).hotelId, p(req).reference));
-  });
-  router.post('/:hotelId/bookings/:reference/notes', validate({ params: bookingParams, body: bookingNoteSchema }), async (req, res) => {
-    sendSuccess(res, await partnerReservations.addNote(requireAuth(req), p(req).hotelId, p(req).reference, (req.body as { body: string }).body, requestContext(req)), 201);
-  });
-  router.put('/:hotelId/bookings/:reference/rooms', validate({ params: bookingParams, body: roomAssignmentSchema }), async (req, res) => {
-    sendSuccess(res, await partnerReservations.assignRooms(requireAuth(req), p(req).hotelId, p(req).reference, (req.body as { assignments: Array<{ roomTypeId: string; roomNumbers: string[] }> }).assignments, requestContext(req)));
-  });
+  router.get(
+    '/:hotelId/bookings/:reference',
+    validate({ params: bookingParams }),
+    async (req, res) => {
+      sendSuccess(
+        res,
+        await partnerReservations.detail(requireAuth(req), p(req).hotelId, p(req).reference),
+      );
+    },
+  );
+  router.post(
+    '/:hotelId/bookings/:reference/notes',
+    validate({ params: bookingParams, body: bookingNoteSchema }),
+    async (req, res) => {
+      sendSuccess(
+        res,
+        await partnerReservations.addNote(
+          requireAuth(req),
+          p(req).hotelId,
+          p(req).reference,
+          (req.body as { body: string }).body,
+          requestContext(req),
+        ),
+        201,
+      );
+    },
+  );
+  router.put(
+    '/:hotelId/bookings/:reference/rooms',
+    validate({ params: bookingParams, body: roomAssignmentSchema }),
+    async (req, res) => {
+      sendSuccess(
+        res,
+        await partnerReservations.assignRooms(
+          requireAuth(req),
+          p(req).hotelId,
+          p(req).reference,
+          (req.body as { assignments: Array<{ roomTypeId: string; roomNumbers: string[] }> })
+            .assignments,
+          requestContext(req),
+        ),
+      );
+    },
+  );
   router.post(
     '/:hotelId/bookings/:reference/check-in',
     validate({ params: bookingParams }),
@@ -164,6 +199,29 @@ export function createAdminOperationsRouter(container: Container): Router {
 
   router.get('/operations', requirePermission('payments:read'), async (_req, res) =>
     sendSuccess(res, await operations.overview()),
+  );
+  // Background jobs: queue depth, dead letters (failed after all retries) and manual retry.
+  router.get('/operations/jobs', requirePermission('payments:read'), async (_req, res) =>
+    sendSuccess(res, await container.services.jobs.overview()),
+  );
+  router.post(
+    '/operations/jobs/:queue/:jobId/retry',
+    requirePermission('system:configure'),
+    validate({
+      params: z.object({ queue: z.string().max(60), jobId: z.string().min(1).max(200) }),
+    }),
+    async (req, res) => {
+      const p = validatedParams<{ queue: string; jobId: string }>(req);
+      const result = await container.services.jobs.retry(p.queue, p.jobId);
+      await container.services.audit.record({
+        actorId: requireAuth(req).userId,
+        action: 'operations.job_retried',
+        entityType: 'job',
+        entityId: `${p.queue}:${p.jobId}`,
+        context: requestContext(req),
+      });
+      sendSuccess(res, result);
+    },
   );
   router.post(
     '/refunds/:id/retry',

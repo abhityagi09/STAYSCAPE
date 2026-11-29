@@ -16,6 +16,10 @@ import { NotificationRepository } from '@/modules/notifications/notification.rep
 import { NotificationService } from '@/modules/notifications/notification.service';
 import { SessionRepository } from '@/modules/sessions/session.repository';
 import { SessionService } from '@/modules/sessions/session.service';
+import { PrivacyService } from '@/modules/privacy/privacy.service';
+import { ReconciliationService } from '@/modules/finance/reconciliation.service';
+import { JobInspector } from '@/lib/job-inspector';
+import { SeoService } from '@/modules/seo/seo.service';
 import { UserRepository } from '@/modules/users/user.repository';
 import { UsersService } from '@/modules/users/users.service';
 import { FieldEncryptor } from '@/lib/field-encryption';
@@ -57,6 +61,9 @@ import { TrustService } from '@/modules/trust/trust.service';
 import { IntelligenceService } from '@/modules/intelligence/intelligence.service';
 import { RewardsService } from '@/modules/rewards/rewards.service';
 import { AssistantService } from '@/modules/assistant/assistant.service';
+import { ChannelsService } from '@/modules/channels/channels.service';
+import { CurrencyService, EcbRatesProvider } from '@/modules/currency/currency.service';
+import { LocalSimulatorAdapter } from '@/modules/channels/channel.adapter';
 import { TripsService } from '@/modules/trips/trips.service';
 import { CorporateService } from '@/modules/corporate/corporate.service';
 import { AdminManagementService } from '@/modules/admin/admin-management.service';
@@ -165,9 +172,24 @@ export function buildContainer(core: CoreDependencies) {
   const inventoryBlocks = new InventoryBlocksService({ access: partnerAccess, inventory, audit });
   const quotes = new QuoteService(inventory, config);
   const trust = new TrustService({ access: partnerAccess, audit, cache });
-  const search = new SearchService(quotes, media, cache, logger, trust);
+  const search = new SearchService(
+    quotes,
+    media,
+    cache,
+    logger,
+    trust,
+    config.PRICED_SEARCH_CACHE_TTL_SECONDS,
+  );
   const assistant = new AssistantService({ config, search, quotes, logger });
-  const intelligence = new IntelligenceService({ quotes, search, notifications, logger });
+  const currency = new CurrencyService({
+    provider: config.FX_PROVIDER === 'ecb' ? new EcbRatesProvider() : null,
+    logger,
+  });
+  const channels = new ChannelsService(
+    { config, access: partnerAccess, inventory, encryptor, audit, logger },
+    [new LocalSimulatorAdapter()],
+  );
+  const intelligence = new IntelligenceService({ quotes, search, notifications, logger, cache });
 
   // ---- Phase 3: reservations, payments, refunds, customer experience
   const lateQueue = core.domainEventQueue ? null : new LateBoundInlineQueue();
@@ -175,10 +197,19 @@ export function buildContainer(core: CoreDependencies) {
   const paymentProvider = core.paymentProvider ?? createPaymentProvider(config, logger);
   const finance = new FinanceService({ config, audit, logger });
   const coupons = new CouponsService({ audit });
-  const rewards = new RewardsService({ coupons, notifications, audit });
+  const rewards = new RewardsService({ coupons, notifications, audit, logger });
   const analytics = new AnalyticsService({ access: partnerAccess, finance, coupons });
-  const bookings = new BookingsService({ config, quotes, inventory, outbox,
-    coupons, media, audit, logger });
+  const privacy = new PrivacyService({ audit, hasher, sessions, storage, logger });
+  const bookings = new BookingsService({
+    config,
+    quotes,
+    inventory,
+    outbox,
+    coupons,
+    media,
+    audit,
+    logger,
+  });
   const refunds = new RefundsService({ provider: paymentProvider, finance, outbox, audit, logger });
   const payments = new PaymentsService({
     config,
@@ -218,7 +249,11 @@ export function buildContainer(core: CoreDependencies) {
   const adminManagement = new AdminManagementService({ audit, cache });
   const content = new ContentService({ media, audit });
   const lifecycle = new LifecycleService({ bookings, outbox, reviews, wishlists, support, logger });
-  const partnerReservations = new PartnerReservationsService({ access: partnerAccess, audit, cancellations });
+  const partnerReservations = new PartnerReservationsService({
+    access: partnerAccess,
+    audit,
+    cancellations,
+  });
   const operations = new OperationsService({
     refunds,
     notifications: bookingNotifications,
@@ -276,6 +311,8 @@ export function buildContainer(core: CoreDependencies) {
       rewards,
       trips,
       assistant,
+      channels,
+      currency,
       corporate,
       inventoryBlocks,
       content,
@@ -285,6 +322,10 @@ export function buildContainer(core: CoreDependencies) {
       finance,
       coupons,
       analytics,
+      privacy,
+      reconciliation: new ReconciliationService(paymentProvider),
+      jobs: new JobInspector(core.redis),
+      seo: new SeoService({ search, content, webAppUrl: config.WEB_APP_URL }),
     },
     authenticate,
   };

@@ -175,6 +175,127 @@ returns the original result, a reused key with a different body returns 422
 | POST       | /admin/notifications/deliveries/:id/retry     | `payments:read`    | Re-run a failed notification delivery                                                                                    |
 | GET / POST | /admin/reviews, /admin/reviews/:id/moderation | `reviews:moderate` | `{ decision: REMOVE · RESTORE · DISMISS_REPORTS, reason }`                                                               |
 
+## Phase 4 — operations, administration and intelligent features
+
+All routes are under `/api/v1`. **B** = bearer auth required. "Property access" means the
+permission checked against the specific property.
+
+### Partner — **B**
+
+| Method             | Path                                                                                            | Access                                                   | Notes                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| GET                | /partner/analytics                                                                              | `analytics:view` on each property                        | `from`, `to`, `hotelIds`, `currency`, `format=csv` ([analytics.md](analytics.md)) |
+| GET / PATCH / POST | /partner/staff/:id, /suspend, /reactivate, /activity                                            | owner                                                    | Edit access, suspend or reactivate, view the activity log                         |
+| GET / POST / PUT   | /partner/hotels/:hotelId/bookings/:ref, /notes, /rooms                                          | `bookings:view` · `bookings:notes` · `bookings:check-in` | Detail, internal notes, room assignment                                           |
+| GET / POST         | /partner/hotels/:hotelId/inventory/blocks, /:blockId/release                                    | `inventory:view` · `inventory:manage`                    | Maintenance blocks                                                                |
+| PATCH              | /partner/hotels/:hotelId/inventory                                                              | `inventory:manage`                                       | `set.stopSell` added                                                              |
+| GET / PUT          | /partner/hotels/:hotelId/accessibility                                                          | `property:edit`                                          | Read or declare accessibility features                                            |
+| GET / POST / PATCH | /partner/hotels/:hotelId/channels, /:id, /rotate-secret, /sync, /events, /events/:eventId/retry | `property:edit` (manage), `inventory:view` (read)        | Channel manager                                                                   |
+| GET                | /partner/finance/summary, /settlements, /settlements/:id/entries                                | owner                                                    | Partner-wide payables and settlements                                             |
+| GET                | /partner/finance/ledger                                                                         | owner, or staff with `financials:view`                   | Staff see entries for their permitted properties only                             |
+| GET / POST         | /partner/support/tickets, /:id, /:id/messages, /:id/attachments/:mediaId                        | `bookings:view` on the ticket's property                 | Tickets shared by support only                                                    |
+
+### Admin — **B**
+
+| Method                    | Path                                                                                                                 | Permission                                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| GET                       | /admin/dashboard                                                                                                     | `reports:view`                                                                                      |
+| GET                       | /admin/analytics (`format=csv`)                                                                                      | `analytics:platform`                                                                                |
+| GET                       | /admin/customers, /admin/customers/:id                                                                               | `users:read`                                                                                        |
+| GET / POST / PUT / DELETE | /admin/catalog/{amenities,destinations,categories}[/:id]                                                             | `catalog:manage`                                                                                    |
+| GET                       | /admin/bookings                                                                                                      | `bookings:read-all`                                                                                 |
+| POST                      | /admin/bookings/:ref/escalations                                                                                     | `bookings:manage`                                                                                   |
+| GET                       | /admin/escalations                                                                                                   | `bookings:read-all`                                                                                 |
+| POST                      | /admin/escalations/:id/resolve                                                                                       | `bookings:manage`                                                                                   |
+| GET                       | /admin/payments (`exceptions=true`), /admin/refunds                                                                  | `payments:read`                                                                                     |
+| GET / POST / PUT          | /admin/commissions, /admin/commissions/preview                                                                       | `payments:read` · `commissions:manage`                                                              |
+| GET                       | /admin/finance/ledger, /admin/finance/summary                                                                        | `payments:read`                                                                                     |
+| GET / POST                | /admin/settlements, /:id/entries, /:id/hold, /:id/release, /:id/fail                                                 | `payments:read` · `settlements:manage`                                                              |
+| POST                      | /admin/settlements/:id/initiate-payout                                                                               | Always **409**: payouts are disabled                                                                |
+| POST                      | /admin/settlements/:id/record-payment                                                                                | `settlements:manage`. Multipart `method`, `providerReference`, `paidAt`, `file` (evidence required) |
+| GET / POST / PUT          | /admin/coupons, /admin/coupons/performance                                                                           | `coupons:manage`                                                                                    |
+| GET                       | /admin/promotions (`state`, `type`, `q`) — partner discounts with property-local state                               | `coupons:manage`                                                                                    |
+| GET / POST / PATCH        | /admin/support/tickets, /:id, /assign, /escalate, /resolve, /messages, /attachments/:mediaId, /admin/support/metrics | `support:manage`                                                                                    |
+| GET / POST / PUT          | /admin/content, /images, /:id, /revisions, /publish, /unpublish, /archive, /restore, /preview                        | `content:manage`                                                                                    |
+| GET / POST                | /admin/hotels/:hotelId/accessibility, /accessibility/verify                                                          | `hotels:moderate` (evidence required to verify; never shown publicly)                               |
+| GET / POST                | /admin/organizations, /admin/organizations/:id/decision                                                              | `users:manage`                                                                                      |
+
+### Customer and public
+
+| Method                    | Path                                                                                                                                                                        | Auth               | Notes                                                                                                |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------- |
+| POST                      | /coupons/check                                                                                                                                                              | **B**              | Check a code against a hold                                                                          |
+| PUT / DELETE              | /bookings/holds/:reference/coupon                                                                                                                                           | **B** (hold owner) | `{ code }`. Reprices the active hold and reserves the coupon atomically; 409 once a booking exists   |
+| GET                       | /recommendations                                                                                                                                                            | **B**              | Personalised only with consent (`PATCH /users/preferences { personalization: { recommendations } }`) |
+| GET                       | /price-intelligence/:hotel/calendar, /history                                                                                                                               | public             | Flexible dates (up to 14 check-in dates, served from the public cache) and observed history          |
+| GET / POST / DELETE       | /price-alerts[/:id]                                                                                                                                                         | **B**              | Up to 20 active alerts                                                                               |
+| GET                       | /deals/last-minute                                                                                                                                                          | public             | Only against observed history                                                                        |
+| GET / POST                | /rewards/loyalty, /loyalty/redeem, /referrals, /referrals/claim                                                                                                             | **B**              | Loyalty and referrals                                                                                |
+| GET / POST / PUT / DELETE | /trips, /trips/:id, /items, /invitations, /members/:id, /sharing, /trips/invitations/accept                                                                                 | **B**              | TripSpace                                                                                            |
+| GET                       | /trips/shared/:token                                                                                                                                                        | public             | Read-only (hotels and dates)                                                                         |
+| *                         | /corporate/organizations, /organization, /organization/policy, /members, /invitations, /requests, /requests/:id/decision, /requests/:id/booking, /reports, /invoices[/:ref] | **B**              | Scoped to the caller's organisation                                                                  |
+| POST                      | /assistant/messages                                                                                                                                                         | **B**              | `{ message, history }`. Rate limited per user (`RATE_LIMITED` 429)                                   |
+| GET                       | /content?type=, /content/:type/:slug, /content/preview/:token                                                                                                               | public             | Published content (cached 60 s only when successful). Previews are `no-store` and `noindex`          |
+| GET                       | /categories                                                                                                                                                                 | public             | Browse categories                                                                                    |
+| GET                       | /currency/rates, /currency/convert                                                                                                                                          | public             | ECB reference rates. Display only                                                                    |
+| GET                       | /hotels?accessibilityFeatures=…&accessibilityVerifiedOnly=true                                                                                                              | public             | Accessibility filters                                                                                |
+| POST                      | /channels/webhooks/:connectionId                                                                                                                                            | HMAC signature     | Raw body. `x-stayscape-channel-signature: t=…,v1=…`                                                  |
+
+## Phase 5 — privacy, operations, SEO and observability
+
+| Method | Path                                       | Auth                   | Description                                                                                                                                       |
+| ------ | ------------------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | /users/me/export                           | B                      | JSON copy of the account's personal data (`Content-Disposition: attachment`, `Cache-Control: no-store`); audited                                  |
+| GET    | /users/me/deletion                         | B                      | `{ blockers: string[] }` — reasons deletion is not possible yet (empty = allowed)                                                                 |
+| POST   | /users/me/deletion                         | B                      | `{ password, confirm: "DELETE" }`; 401 wrong password, 409 `NOT_ELIGIBLE` with `details.formErrors`; anonymises, revokes sessions, clears cookies |
+| GET    | /admin/finance/reconciliation              | B `payments:read`      | `?from&to` (ISO); bookings, provider payments, refunds, ledger, partner balances and exceptions; `&format=csv` exports exceptions                 |
+| GET    | /admin/operations/jobs                     | B `payments:read`      | Per-queue counts and dead-lettered jobs (no payloads); 503 when queues are not configured                                                         |
+| POST   | /admin/operations/jobs/:queue/:jobId/retry | B `system:configure`   | Retry a failed job (audited); 409 if it is not failed                                                                                             |
+| GET    | /admin/promotions                          | B `coupons:manage`     | Partner discounts across the marketplace with property-local state                                                                                |
+| GET    | /seo/head/*path                            | —                      | `<head>` fragment (title, description, robots, canonical, Open Graph, JSON-LD) for a web path; used by the nginx SSI include                      |
+| GET    | /seo/body/*path                            | —                      | Crawlable HTML summary for hotel and content pages (inside `<noscript>`)                                                                          |
+| GET    | /sitemap.xml, /robots.txt                  | —                      | Served at the site root (published hotels, destinations, guides, blog, legal pages)                                                               |
+| GET    | /metrics                                   | Bearer `METRICS_TOKEN` | Prometheus metrics; only when `METRICS_TOKEN` is set; blocked at the public edge                                                                  |
+
+### Examples
+
+Sign in and search with dates (prices are server-computed quotes, minor units):
+
+```sh
+curl -s -X POST https://www.example.com/api/v1/auth/login   -H 'Content-Type: application/json'   -d '{"email":"guest@example.com","password":"…"}'
+# → { "success": true, "data": { "accessToken": "eyJ…", "user": { … } } }   (+ HttpOnly refresh cookie)
+
+curl -s 'https://www.example.com/api/v1/hotels?destination=Udaipur&checkIn=2026-12-12&checkOut=2026-12-14&adults=2&rooms=1&sort=price_asc'
+# → { "success": true, "data": { "items": [ { "id": "…", "name": "…", "price": { "totalMinor": 1050000, "nightlyAverageMinor": 525000, "currency": "INR", … } } ], "availabilityChecked": true, "nights": 2, "pagination": { … } } }
+```
+
+Hold rooms, create the booking and start payment (each write takes an `Idempotency-Key`):
+
+```sh
+curl -s -X POST https://www.example.com/api/v1/bookings/holds   -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json'   -d '{"hotelId":"…","checkIn":"2026-12-12","checkOut":"2026-12-14","items":[{"roomTypeId":"…","ratePlanId":"…","rooms":1,"adults":2,"childrenAges":[],"extraBeds":0}]}'
+# → 201 { "data": { "reference": "HLD-…", "expiresAt": "…", "price": { "totals": { "totalMinor": 1050000, … } } } }
+# → 409 INVENTORY_UNAVAILABLE when another guest took the last room
+
+curl -s -X POST https://www.example.com/api/v1/bookings   -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json'   -d '{"holdReference":"HLD-…","acceptTerms":true,"guestDetails":{"primaryGuest":{"firstName":"Meera","lastName":"Iyer","email":"meera@example.com","phone":"+919811111111"},"additionalGuests":[]}}'
+
+curl -s -X POST https://www.example.com/api/v1/bookings/SS-XXXXXXXX/payments   -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $(uuidgen)"
+# → { "data": { "provider": "razorpay", "keyId": "rzp_…", "providerOrderId": "order_…", "amountMinor": 1050000, "currency": "INR", … } }
+```
+
+Errors always look like:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Some fields are invalid.",
+    "details": { "fieldErrors": { "checkOut": ["Check-out must be after check-in"] } },
+    "requestId": "b7f0ba5f…"
+  }
+}
+```
+
 ## Error codes
 
 `VALIDATION_ERROR` (422, with `details.fieldErrors`), `BAD_REQUEST` (400), `AUTH_REQUIRED`,

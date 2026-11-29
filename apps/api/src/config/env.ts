@@ -26,6 +26,12 @@ const DEV_SECRET_MARKER = 'dev-only';
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    /**
+     * Where this build runs. 'staging' keeps every production safeguard (NODE_ENV=production)
+     * except that the labelled sandbox payment gateway is allowed and the fictional seed may run
+     * against the stack's own local database. Real production must use 'production'.
+     */
+    DEPLOYMENT_ENV: z.enum(['local', 'staging', 'production']).default('local'),
     APP_NAME: z.string().default('STAYSCAPE'),
     APP_VERSION: z.string().default('0.1.0'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -66,6 +72,8 @@ const envSchema = z
     QUOTE_SIGNING_SECRET: z.string().min(32, 'QUOTE_SIGNING_SECRET must be at least 32 characters'),
     QUOTE_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
     SEARCH_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(3600).default(60),
+    /** Priced search listings only (re-quoted on the property page and at hold time). Max 60. */
+    PRICED_SEARCH_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(60).default(15),
     MEDIA_ORPHAN_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(24),
 
     // ---- Reservations & payments (Phase 3)
@@ -101,6 +109,8 @@ const envSchema = z
     SETTLEMENT_HOLD_DAYS: z.coerce.number().int().min(0).max(90).default(1),
     /** Automated partner payouts: disabled until a payout provider is onboarded. */
     PAYOUT_PROVIDER: z.enum(['disabled']).default('disabled'),
+    /** Display-only currency conversion source: ecb (published reference rates) or disabled. */
+    FX_PROVIDER: z.enum(['ecb', 'disabled']).default('ecb'),
     // ---- AI travel assistant (Phase 4). Backend only: the key is never sent to the browser.
     /** anthropic: Claude via the official SDK. rules: deterministic, no-AI dev/test assistant. */
     AI_PROVIDER: z.enum(['anthropic', 'rules']).default('rules'),
@@ -148,6 +158,10 @@ const envSchema = z
       .default('info'),
     LOG_PRETTY: bool(false),
     API_DOCS_ENABLED: bool(true),
+    /** Bearer token for GET /metrics (Prometheus). Unset = endpoint disabled. */
+    METRICS_TOKEN: optionalString.refine((v) => v === undefined || v.length >= 24, {
+      message: 'METRICS_TOKEN must be at least 24 characters',
+    }),
   })
   .superRefine((env, ctx) => {
     if (env.PAYMENT_PROVIDER === 'razorpay') {
@@ -165,22 +179,35 @@ const envSchema = z
       }
     }
     if (env.AI_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY)
-      ctx.addIssue({ code: 'custom', path: ['ANTHROPIC_API_KEY'], message: 'ANTHROPIC_API_KEY is required when AI_PROVIDER=anthropic' });
-    if (env.NODE_ENV !== 'production') return;
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ANTHROPIC_API_KEY'],
+        message: 'ANTHROPIC_API_KEY is required when AI_PROVIDER=anthropic',
+      });
     const fail = (path: string, message: string) =>
       ctx.addIssue({ code: 'custom', path: [path], message });
+    if (env.DEPLOYMENT_ENV === 'production' && env.NODE_ENV !== 'production')
+      fail('NODE_ENV', 'DEPLOYMENT_ENV=production requires NODE_ENV=production');
+    if (env.NODE_ENV !== 'production') return;
+    const staging = env.DEPLOYMENT_ENV === 'staging';
     if (env.JWT_ACCESS_SECRET.includes(DEV_SECRET_MARKER)) {
       fail('JWT_ACCESS_SECRET', 'Development secrets must not be used in production');
     }
-    if (env.PAYMENT_PROVIDER !== 'razorpay')
+    if (env.PAYMENT_PROVIDER !== 'razorpay' && !staging)
       fail('PAYMENT_PROVIDER', 'The sandbox payment provider is not allowed in production');
-    for (const key of [
-      'RAZORPAY_KEY_ID',
-      'RAZORPAY_KEY_SECRET',
-      'RAZORPAY_WEBHOOK_SECRET',
-    ] as const) {
-      if (!env[key]) fail(key, `${key} is required in production`);
-    }
+    if (env.PAYMENT_PROVIDER === 'razorpay')
+      for (const key of [
+        'RAZORPAY_KEY_ID',
+        'RAZORPAY_KEY_SECRET',
+        'RAZORPAY_WEBHOOK_SECRET',
+      ] as const) {
+        if (!env[key]) fail(key, `${key} is required in production`);
+      }
+    if (
+      env.PAYMENT_PROVIDER === 'sandbox' &&
+      env.SANDBOX_PAYMENT_SECRET.includes(DEV_SECRET_MARKER)
+    )
+      fail('SANDBOX_PAYMENT_SECRET', 'Development secrets must not be used in production');
     if (
       env.INVOICE_ISSUER_MODE === 'PLATFORM' &&
       env.INVOICE_ISSUER_ADDRESS.startsWith('Not configured')

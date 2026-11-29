@@ -2,7 +2,7 @@
   "name": "stayscape",
   "version": "0.1.0",
   "private": true,
-  "description": "STAYSCAPE \u2014 multi-vendor hotel discovery, booking and property management platform",
+  "description": "STAYSCAPE — multi-vendor hotel discovery, booking and property management platform",
   "type": "module",
   "workspaces": [
     "packages/config",
@@ -34,9 +34,13 @@
     "bootstrap:admin": "npm run bootstrap:admin -w @stayscape/api",
     "db:indexes": "npm run db:indexes -w @stayscape/api",
     "check:env": "node scripts/check-env.mjs",
-    "seed": "npm run seed -w @stayscape/api"
+    "i18n:check": "npm run build:shared && node scripts/i18n-keys.mjs",
+    "seed": "npm run seed -w @stayscape/api",
+    "db:migrate": "npm run db:migrate -w @stayscape/api --",
+    "docs:env": "node scripts/env-docs.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.20.5",
@@ -50,6 +54,9 @@
     "tsup": "^8.5.1",
     "typescript": "~5.9",
     "typescript-eslint": "^8.73.0",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "esbuild": "^0.28.2"
   }
 }

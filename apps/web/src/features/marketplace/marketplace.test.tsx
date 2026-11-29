@@ -216,6 +216,16 @@ describe('hotel detail page', () => {
   const detail: HotelDetailDto = {
     ...hotelCard(),
     description: 'A restored haveli on the lake.',
+    accessibility: [
+      {
+        code: 'STEP_FREE_ENTRANCE',
+        label: 'Step-free entrance',
+        note: '',
+        source: 'ADMIN_VERIFIED',
+        verifiedAt: '2026-11-20T00:00:00.000Z',
+      },
+    ],
+    trustScore: null,
     address: { line1: '12 Lake Road' },
     postalCode: '313001',
     timeZone: 'Asia/Kolkata',
@@ -243,8 +253,6 @@ describe('hotel detail page', () => {
     checkOutTime: '11:00',
     nearbyAttractions: [],
     contactDetails: { phone: '+919800000000', email: 'a@b.co' },
-    accessibility: [],
-    trustScore: null,
     roomTypes: [
       {
         id: 'r1',
